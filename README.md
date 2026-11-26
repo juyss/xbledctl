@@ -8,13 +8,18 @@ This is the first tool to achieve user-mode LED control on Xbox controllers on W
 
 Original project: [Leclowndu93150/xbledctl](https://github.com/Leclowndu93150/xbledctl)
 
-This fork includes the following changes:
+This fork includes the following changes / 本 Fork 包含以下更新：
 
-- Reworked the interface with a Material 3 Expressive theme, rounded controls, and spring-driven animations.
-- Added dynamic tonal palettes derived from the Windows accent color, with Xbox green as a fallback.
-- Redesigned the controller, brightness, LED mode, status, and preferences controls.
-- Embedded Roboto Flex fonts (SIL Open Font License 1.1) for consistent typography, with Segoe UI as a fallback.
-- Added a dark native Windows title bar and updated the window layout.
+- Reworked the interface with a Material 3 Expressive theme, rounded controls, and spring-driven animations.  
+  使用 Material 3 Expressive 主题重构界面，加入圆角控件和弹簧驱动动画。
+- Added dynamic tonal palettes derived from the Windows accent color, with Xbox green as a fallback.  
+  新增基于 Windows 强调色生成的动态色调调色板，无法获取时使用 Xbox 绿色作为回退。
+- Redesigned the controller, brightness, LED mode, status, and preferences controls.  
+  重新设计控制器、亮度、LED 模式、状态和偏好设置控件。
+- Embedded Roboto Flex fonts (SIL Open Font License 1.1) for consistent typography, with Segoe UI as a fallback.  
+  内嵌 Roboto Flex 字体（SIL 开放字体许可证 1.1），确保排版一致，并提供 Segoe UI 回退字体。
+- Added a dark native Windows title bar and updated the window layout.  
+  新增 Windows 原生深色标题栏，并更新窗口布局。
 
 ## Features
 

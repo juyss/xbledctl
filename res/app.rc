@@ -1,5 +1,12 @@
 #include <windows.h>
 
+/* Roboto Flex (SIL Open Font License 1.1), instantiated + subset to ASCII.
+   Embedded so the UI keeps its typography on any machine. */
+201 RCDATA "fonts\\RobotoFlex-Regular.ttf"
+202 RCDATA "fonts\\RobotoFlex-Medium.ttf"
+203 RCDATA "fonts\\RobotoFlex-SemiBold.ttf"
+204 RCDATA "fonts\\RobotoFlex-Display.ttf"
+
 /* Version info */
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION    1,0,0,0

@@ -4,13 +4,25 @@
 #include "gui_theme.h"
 
 #include <d3d11.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <dbt.h>
+#include <cfloat>
 #include <cstdio>
 #include <cstring>
 
 #pragma comment(lib, "shlwapi.lib")
+
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+
+/* Embedded Roboto Flex instances (see res/app.rc). */
+#define IDR_FONT_REGULAR  201
+#define IDR_FONT_MEDIUM   202
+#define IDR_FONT_SEMIBOLD 203
+#define IDR_FONT_DISPLAY  204
 
 extern "C" {
 #include "xbox_led.h"
@@ -265,8 +277,6 @@ static volatile int   g_worker_brightness = 0;
 static volatile int   g_worker_mode = 0;
 static volatile unsigned long long g_worker_device_id = 0;
 
-static const ImVec4 COL_WARN    = ImVec4(0.902f, 0.706f, 0.157f, 1.0f);
-
 struct ModeEntry {
     const char *label;
     uint8_t     value;
@@ -283,14 +293,6 @@ static const ModeEntry MODES[] = {
     { "Fade In",    LED_MODE_RAMP_TO_LEVEL },
 };
 static const int MODE_COUNT = sizeof(MODES) / sizeof(MODES[0]);
-
-static const ImVec4 COL_SUCCESS  = ImVec4(0.157f, 0.784f, 0.314f, 1.0f);
-static const ImVec4 COL_ERROR    = ImVec4(0.863f, 0.235f, 0.235f, 1.0f);
-static const ImVec4 COL_DIM      = ImVec4(0.549f, 0.549f, 0.588f, 1.0f);
-static const ImVec4 COL_TEXT     = ImVec4(0.902f, 0.902f, 0.922f, 1.0f);
-static const ImVec4 COL_ACCENT   = ImVec4(0.063f, 0.486f, 0.063f, 1.0f);
-static const ImVec4 COL_ACCENT_H = ImVec4(0.078f, 0.627f, 0.078f, 1.0f);
-static const ImVec4 COL_ACCENT_A = ImVec4(0.047f, 0.392f, 0.047f, 1.0f);
 
 static int FindDeviceIndex(uint64_t device_id)
 {
@@ -390,7 +392,7 @@ static DWORD WINAPI WorkerThread(LPVOID /*unused*/)
 
         if (cmd == CMD_REFRESH || cmd == CMD_REFRESH_APPLY) {
             if (RefreshControllerList()) {
-                SetStatus("Ready - drag the slider or pick a mode", COL_SUCCESS);
+                SetStatus("Ready - drag the slider or pick a mode", md3::P.success);
                 if (cmd == CMD_REFRESH_APPLY) {
                     int applied = 0;
                     int failed = 0;
@@ -423,15 +425,15 @@ static DWORD WINAPI WorkerThread(LPVOID /*unused*/)
 
                     if (applied > 0) {
                         if (failed == 0)
-                            SetStatus("Controllers detected - settings applied", COL_SUCCESS);
+                            SetStatus("Controllers detected - settings applied", md3::P.success);
                         else
-                            SetStatus("Some controllers applied - try Refresh", COL_WARN);
+                            SetStatus("Some controllers applied - try Refresh", md3::P.warning);
                     } else {
-                        SetStatus("Command failed - try Refresh to reconnect", COL_ERROR);
+                        SetStatus("Command failed - try Refresh to reconnect", md3::P.error);
                     }
                 }
             } else {
-                SetStatus("Plug in your controller with a USB cable", COL_DIM);
+                SetStatus("Plug in your controller with a USB cable", md3::P.onSurfaceVariant);
             }
         } else if (cmd == CMD_APPLY) {
             int mode_idx = ClampModeIdx(g_worker_mode);
@@ -441,13 +443,13 @@ static DWORD WINAPI WorkerThread(LPVOID /*unused*/)
             if (mode_idx == 0) bright = 0;
 
             if (device_id == 0) {
-                SetStatus("No controller selected - click Refresh", COL_ERROR);
+                SetStatus("No controller selected - click Refresh", md3::P.error);
             } else if (!xbox_open_device(&g_ctrl, device_id)) {
                 RefreshControllerList();
                 if (g_controller_present)
-                    SetStatus("Selected controller unavailable - choose another", COL_WARN);
+                    SetStatus("Selected controller unavailable - choose another", md3::P.warning);
                 else
-                    SetStatus("Cannot open controller - try Refresh", COL_ERROR);
+                    SetStatus("Cannot open controller - try Refresh", md3::P.error);
             } else {
                 bool ok = xbox_set_led(&g_ctrl, (uint8_t)mode_val, (uint8_t)bright);
                 xbox_close(&g_ctrl);
@@ -456,16 +458,16 @@ static DWORD WINAPI WorkerThread(LPVOID /*unused*/)
                     g_selected_device_id = device_id;
                     g_config_selected_device_id = device_id;
                     if (bright == 0 || mode_idx == 0) {
-                        SetStatus("LED turned off", COL_SUCCESS);
+                        SetStatus("LED turned off", md3::P.success);
                     } else {
                         char buf[128];
                         snprintf(buf, sizeof(buf), "LED: %s at brightness %d/%d",
                                  MODES[mode_idx].label, bright, LED_BRIGHTNESS_MAX);
-                        SetStatus(buf, COL_SUCCESS);
+                        SetStatus(buf, md3::P.success);
                     }
                     SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
                 } else {
-                    SetStatus("Command failed - try Refresh to reconnect", COL_ERROR);
+                    SetStatus("Command failed - try Refresh to reconnect", md3::P.error);
                 }
             }
         }
@@ -476,19 +478,19 @@ static DWORD WINAPI WorkerThread(LPVOID /*unused*/)
 
 static void ApplyLed()
 {
-    SetStatus("Sending command...", COL_DIM);
+    SetStatus("Sending command...", md3::P.onSurfaceVariant);
     PostWorkerCmd(CMD_APPLY);
 }
 
 static void RefreshController()
 {
-    SetStatus("Searching for controller...", COL_DIM);
+    SetStatus("Searching for controller...", md3::P.onSurfaceVariant);
     PostWorkerCmd(CMD_REFRESH);
 }
 
 static void TryAutoApply()
 {
-    SetStatus("Controller detected - applying settings...", COL_DIM);
+    SetStatus("Controller detected - applying settings...", md3::P.onSurfaceVariant);
     PostWorkerCmd(CMD_REFRESH_APPLY);
 }
 
@@ -575,182 +577,231 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
-static void RenderGui(ImFont *fontTitle, ImFont *fontSub, ImFont *fontBig)
+/* ---------------------------------------------------------------- */
+/*  Material 3 Expressive UI                                         */
+/* ---------------------------------------------------------------- */
+
+static md3::Spring g_seg_spring[MODE_COUNT];
+static md3::Spring g_apply_spring;
+static md3::Spring g_refresh_spring;
+static md3::Spring g_autostart_spring;
+static md3::Spring g_tray_spring;
+static bool g_springs_ready = false;
+
+static void InitUiSprings()
+{
+    if (g_springs_ready)
+        return;
+
+    for (int i = 0; i < MODE_COUNT; i++)
+        md3::SpringInit(g_seg_spring[i], i == g_mode_idx ? 1.0f : 0.0f);
+
+    md3::SpringInit(g_apply_spring, 1.0f);
+    md3::SpringInit(g_refresh_spring, 1.0f);
+    md3::SpringInit(g_autostart_spring, g_start_with_windows ? 1.0f : 0.0f);
+    md3::SpringInit(g_tray_spring, g_minimize_to_tray ? 1.0f : 0.0f);
+    g_springs_ready = true;
+}
+
+static void DrawHeader()
+{
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    const float h = 50.0f;
+
+    ImVec2 icon(p.x + 24.0f, p.y + h * 0.5f);
+    dl->AddCircleFilled(icon, 24.0f, md3::U32(md3::P.primaryContainer), 48);
+    md3::IconController(dl, icon, 23.0f, md3::U32(md3::P.onPrimaryContainer));
+
+    ImFont *tf = md3::Fonts.title;
+    dl->AddText(tf, tf->FontSize, ImVec2(p.x + 62.0f, p.y + 1.0f),
+                md3::U32(md3::P.onSurface), "Xbox LED Control");
+
+    ImFont *sf = md3::Fonts.body;
+    dl->AddText(sf, sf->FontSize, ImVec2(p.x + 63.0f, p.y + 31.0f),
+                md3::U32(md3::P.onSurfaceVariant), "Guide button LED");
+
+    md3::ChipRight(ImVec2(p.x + w, p.y + h * 0.5f),
+                   g_controller_present ? "CONNECTED" : "OFFLINE",
+                   g_controller_present ? md3::P.success : md3::P.error);
+
+    ImGui::Dummy(ImVec2(w, h));
+}
+
+static void DrawControllerCard()
+{
+    const float cardH = 98.0f;
+    md3::CardBegin("##controller_card", cardH, md3::P.surfaceContainer);
+
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    md3::LabelAt(p, "CONTROLLER", md3::P.onSurfaceVariant);
+
+    if (g_device_count > 0) {
+        const char *items[MAX_CONTROLLERS] = {};
+        char labels[MAX_CONTROLLERS][96] = {};
+        for (int i = 0; i < g_device_count; i++) {
+            unsigned long long device_id = (unsigned long long)g_device_ids[i];
+            snprintf(labels[i], sizeof(labels[i]), "Controller %d (%016llX)", i + 1, device_id);
+            items[i] = labels[i];
+        }
+
+        int selected = g_selected_device_idx;
+        if (selected < 0 || selected >= g_device_count)
+            selected = 0;
+
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 26.0f));
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
+        ImGui::BeginDisabled(g_worker_busy || g_device_count <= 1);
+        if (ImGui::Combo("##controller_select", &selected, items, g_device_count)) {
+            if (selected >= 0 && selected < g_device_count) {
+                g_selected_device_idx = selected;
+                g_selected_device_id = g_device_ids[selected];
+                g_config_selected_device_id = g_selected_device_id;
+                LoadSelectedProfile();
+                SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
+                SetStatus("Controller selected", md3::P.onSurfaceVariant);
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar(2);
+    } else {
+        ImFont *f = md3::Fonts.body;
+        ImGui::GetWindowDrawList()->AddText(
+            f, f->FontSize, ImVec2(p.x, p.y + 34.0f),
+            md3::U32(md3::P.onSurfaceVariant), "No controllers discovered");
+    }
+
+    md3::CardEnd();
+}
+
+static void DrawBrightnessCard()
+{
+    const float cardH = 136.0f;
+    md3::CardBegin("##bright_card", cardH, md3::P.surfaceContainer);
+
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+
+    md3::LabelAt(ImVec2(p.x, p.y + 24.0f), "BRIGHTNESS", md3::P.onSurfaceVariant);
+
+    char num[16];
+    snprintf(num, sizeof(num), "%d", g_brightness);
+
+    ImFont *df = md3::Fonts.display;
+    ImFont *lf = md3::Fonts.label;
+    ImVec2 ns = df->CalcTextSizeA(df->FontSize, FLT_MAX, 0.0f, num);
+    ImVec2 ps = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, "%");
+    float x = p.x + w - (ns.x + 4.0f + ps.x);
+    dl->AddText(df, df->FontSize, ImVec2(x, p.y + 40.0f - df->FontSize),
+                md3::U32(md3::P.onSurface), num);
+    dl->AddText(lf, lf->FontSize, ImVec2(x + ns.x + 4.0f, p.y + 22.0f),
+                md3::U32(md3::P.onSurfaceVariant), "%");
+
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 48.0f));
+    if (md3::Slider("##brightness", &g_brightness, 0, LED_BRIGHTNESS_MAX, 40.0f))
+        ApplyLed();
+
+    char maxText[16];
+    snprintf(maxText, sizeof(maxText), "%d%%", LED_BRIGHTNESS_MAX);
+    ImVec2 mw = lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0.0f, maxText);
+    dl->AddText(lf, lf->FontSize, ImVec2(p.x, p.y + 92.0f),
+                md3::U32(md3::P.onSurfaceVariant), "0");
+    dl->AddText(lf, lf->FontSize, ImVec2(p.x + w - mw.x, p.y + 92.0f),
+                md3::U32(md3::P.onSurfaceVariant), maxText);
+
+    md3::CardEnd();
+}
+
+static void DrawModeCard()
+{
+    const float cardH = 144.0f;
+    md3::CardBegin("##mode_card", cardH, md3::P.surfaceContainer);
+
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    md3::LabelAt(p, "LED MODE", md3::P.onSurfaceVariant);
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 22.0f));
+
+    const float gap = 8.0f;
+    float segW = (ImGui::GetContentRegionAvail().x - gap * 3.0f) / 4.0f;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, 8.0f));
+    for (int i = 0; i < MODE_COUNT; i++) {
+        if (i % 4)
+            ImGui::SameLine(0.0f, gap);
+        if (md3::SegmentButton(MODES[i].label, MODES[i].label, i == g_mode_idx,
+                               &g_seg_spring[i], ImVec2(segW, 40.0f), true)) {
+            g_mode_idx = i;
+            if (!g_worker_busy)
+                ApplyLed();
+        }
+    }
+    ImGui::PopStyleVar();
+
+    md3::CardEnd();
+}
+
+static void DrawActions()
+{
+    bool busy = g_worker_busy;
+    const float refreshW = 136.0f;
+    float applyW = ImGui::GetContentRegionAvail().x - refreshW - 10.0f;
+
+    if (md3::Button("apply", busy ? "Applying..." : "Apply", ImVec2(applyW, 50.0f),
+                    md3::ButtonFilled, !busy, &g_apply_spring))
+        ApplyLed();
+
+    ImGui::SameLine(0.0f, 10.0f);
+
+    if (md3::Button("refresh", "Refresh", ImVec2(refreshW, 50.0f),
+                    md3::ButtonTonal, !busy, &g_refresh_spring))
+        RefreshController();
+}
+
+static void DrawPrefsCard()
+{
+    const float cardH = 138.0f;
+    md3::CardBegin("##prefs_card", cardH, md3::P.surfaceContainer);
+
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    md3::LabelAt(p, "PREFERENCES", md3::P.onSurfaceVariant);
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 20.0f));
+
+    if (md3::SwitchRow("autostart", "Start with Windows", &g_start_with_windows, &g_autostart_spring)) {
+        SetAutoStart(g_start_with_windows);
+        SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
+    }
+    if (md3::SwitchRow("tray", "Minimize to tray", &g_minimize_to_tray, &g_tray_spring)) {
+        SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
+    }
+
+    md3::CardEnd();
+}
+
+static void RenderGui()
 {
     ImGuiIO &io = ImGui::GetIO();
+
+    md3::BeginFrame();
+    InitUiSprings();
+
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("##main", nullptr,
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-        ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar |
+        ImGuiWindowFlags_NoScrollWithMouse);
 
-    ImGui::PushFont(fontTitle);
-    ImGui::Text("Xbox LED Control");
-    ImGui::PopFont();
-    ImGui::Spacing();
-
-    ImGui::BeginChild("##ctrl_card", ImVec2(-1, 55), ImGuiChildFlags_Borders);
-    {
-        ImGui::PushFont(fontSub);
-        ImGui::TextColored(COL_DIM, "CONTROLLER");
-        ImGui::SameLine(0, 10);
-        if (g_controller_present)
-            ImGui::TextColored(COL_SUCCESS, "  CONNECTED");
-        else
-            ImGui::TextColored(COL_ERROR, "  DISCONNECTED");
-        ImGui::PopFont();
-
-        ImGui::Spacing();
-        if (!g_controller_present) {
-            ImGui::TextColored(COL_DIM, "Connect an Xbox controller via USB");
-        }
-    }
-    ImGui::EndChild();
-    ImGui::Spacing();
-
-    ImGui::BeginChild("##controller_select_card", ImVec2(-1, 70), ImGuiChildFlags_Borders);
-    {
-        ImGui::PushFont(fontSub);
-        ImGui::TextColored(COL_DIM, "SELECT CONTROLLER");
-        ImGui::PopFont();
-
-        if (g_device_count > 0) {
-            const char *items[MAX_CONTROLLERS] = {};
-            char labels[MAX_CONTROLLERS][96] = {};
-            for (int i = 0; i < g_device_count; i++) {
-                unsigned long long device_id = (unsigned long long)g_device_ids[i];
-                snprintf(labels[i], sizeof(labels[i]), "Controller %d (%016llX)", i + 1, device_id);
-                items[i] = labels[i];
-            }
-
-            int selected = g_selected_device_idx;
-            if (selected < 0 || selected >= g_device_count)
-                selected = 0;
-            ImGui::SetNextItemWidth(-1);
-            ImGui::BeginDisabled(g_worker_busy || g_device_count <= 1);
-            if (ImGui::Combo("##controller_select", &selected, items, g_device_count)) {
-                if (selected >= 0 && selected < g_device_count) {
-                    g_selected_device_idx = selected;
-                    g_selected_device_id = g_device_ids[selected];
-                    g_config_selected_device_id = g_selected_device_id;
-                    LoadSelectedProfile();
-                    SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
-                    SetStatus("Controller selected", COL_DIM);
-                }
-            }
-            ImGui::EndDisabled();
-        } else {
-            ImGui::TextColored(COL_DIM, "No controllers discovered");
-        }
-    }
-    ImGui::EndChild();
-    ImGui::Spacing();
-
-    ImGui::BeginChild("##bright_card", ImVec2(-1, 120), ImGuiChildFlags_Borders);
-    {
-        ImGui::PushFont(fontSub);
-        ImGui::TextColored(COL_DIM, "BRIGHTNESS");
-        ImGui::PopFont();
-
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 60);
-        float pct = (float)g_brightness / LED_BRIGHTNESS_MAX;
-        ImVec4 numCol = ImVec4(
-            0.063f + 0.094f * pct,
-            0.486f + (0.863f - 0.486f) * pct,
-            0.063f + 0.094f * pct,
-            1.0f
-        );
-        ImGui::PushFont(fontBig);
-        ImGui::TextColored(numCol, "%d", g_brightness);
-        ImGui::PopFont();
-
-        ImGui::SetNextItemWidth(-1);
-        if (ImGui::SliderInt("##brightness", &g_brightness, 0, LED_BRIGHTNESS_MAX, "", ImGuiSliderFlags_None)) {
-        }
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            ApplyLed();
-        }
-
-        ImGui::TextColored(COL_DIM, "0");
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 20);
-        ImGui::TextColored(COL_DIM, "%d", LED_BRIGHTNESS_MAX);
-    }
-    ImGui::EndChild();
-    ImGui::Spacing();
-
-    ImGui::BeginChild("##mode_card", ImVec2(-1, 80), ImGuiChildFlags_Borders);
-    {
-        ImGui::PushFont(fontSub);
-        ImGui::TextColored(COL_DIM, "LED MODE");
-        ImGui::PopFont();
-        ImGui::Spacing();
-
-        for (int i = 0; i < MODE_COUNT; i++) {
-            if (i > 0) ImGui::SameLine();
-
-            bool is_active = (i == g_mode_idx);
-            if (is_active) {
-                ImGui::PushStyleColor(ImGuiCol_Button,        COL_ACCENT);
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered,  COL_ACCENT_H);
-                ImGui::PushStyleColor(ImGuiCol_ButtonActive,   COL_ACCENT_A);
-                ImGui::PushStyleColor(ImGuiCol_Text,           ImVec4(1,1,1,1));
-            }
-
-            if (ImGui::Button(MODES[i].label)) {
-                g_mode_idx = i;
-                ApplyLed();
-            }
-
-            if (is_active)
-                ImGui::PopStyleColor(4);
-        }
-    }
-    ImGui::EndChild();
-
-    ImGui::Spacing();
-
-    bool busy = g_worker_busy;
-    ImGui::BeginDisabled(busy);
-
-    ImGui::PushStyleColor(ImGuiCol_Button,       COL_ACCENT);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COL_ACCENT_H);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,  COL_ACCENT_A);
-    ImGui::PushStyleColor(ImGuiCol_Text,          ImVec4(1,1,1,1));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(24, 12));
-    if (ImGui::Button(busy ? "Applying..." : "Apply"))
-        ApplyLed();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(4);
-
-    ImGui::SameLine();
-
-    ImGui::PushStyleColor(ImGuiCol_Button,       ImVec4(0.157f, 0.157f, 0.216f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.216f, 0.216f, 0.275f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.255f, 0.255f, 0.314f, 1.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(16, 12));
-    if (ImGui::Button("Refresh"))
-        RefreshController();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(3);
-
-    ImGui::EndDisabled();
-
-    ImGui::Spacing();
-    ImGui::TextColored(g_status_color, "%s", g_status);
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
-    if (ImGui::Checkbox("Start with Windows", &g_start_with_windows)) {
-        SetAutoStart(g_start_with_windows);
-        SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
-    }
-    ImGui::SameLine(0, 20);
-    if (ImGui::Checkbox("Minimize to tray", &g_minimize_to_tray)) {
-        SaveConfig(g_brightness, g_mode_idx, g_start_with_windows, g_minimize_to_tray, g_selected_device_id);
-    }
+    DrawHeader();
+    DrawControllerCard();
+    DrawBrightnessCard();
+    DrawModeCard();
+    DrawActions();
+    md3::StatusLine(g_status, g_status_color, g_worker_busy);
+    DrawPrefsCard();
 
     ImGui::End();
 }
@@ -803,6 +854,63 @@ static void CleanupRenderTarget()
     if (g_mainRenderTargetView) { g_mainRenderTargetView->Release(); g_mainRenderTargetView = nullptr; }
 }
 
+static ImFont *LoadEmbeddedFont(int id, float size)
+{
+    HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(id), (LPCWSTR)RT_RCDATA);
+    if (!res)
+        return nullptr;
+
+    HGLOBAL handle = LoadResource(nullptr, res);
+    if (!handle)
+        return nullptr;
+
+    void *data = LockResource(handle);
+    DWORD bytes = SizeofResource(nullptr, res);
+    if (!data || bytes == 0)
+        return nullptr;
+
+    ImFontConfig cfg;
+    cfg.FontDataOwnedByAtlas = false;
+    cfg.OversampleH = 2;
+    cfg.OversampleV = 1;
+    cfg.PixelSnapH = true;
+
+    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, (int)bytes, size, &cfg);
+}
+
+static void LoadUiFonts()
+{
+    ImGuiIO &io = ImGui::GetIO();
+
+    md3::Fonts.body = LoadEmbeddedFont(IDR_FONT_REGULAR, 15.0f);
+    md3::Fonts.medium = LoadEmbeddedFont(IDR_FONT_MEDIUM, 14.0f);
+    md3::Fonts.label = LoadEmbeddedFont(IDR_FONT_MEDIUM, 11.5f);
+    md3::Fonts.title = LoadEmbeddedFont(IDR_FONT_SEMIBOLD, 25.0f);
+    md3::Fonts.display = LoadEmbeddedFont(IDR_FONT_DISPLAY, 40.0f);
+
+    if (md3::Fonts.body && md3::Fonts.medium && md3::Fonts.label &&
+        md3::Fonts.title && md3::Fonts.display) {
+        io.FontDefault = md3::Fonts.body;
+        return;
+    }
+
+    /* Fallback: system Segoe UI if the embedded font resources are missing. */
+    ImFont *regular = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 15.0f);
+    ImFont *bold = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeuib.ttf", 25.0f);
+    if (!regular)
+        regular = io.Fonts->AddFontDefault();
+    if (!bold)
+        bold = regular;
+
+    if (!md3::Fonts.body) md3::Fonts.body = regular;
+    if (!md3::Fonts.medium) md3::Fonts.medium = regular;
+    if (!md3::Fonts.label) md3::Fonts.label = regular;
+    if (!md3::Fonts.title) md3::Fonts.title = bold;
+    if (!md3::Fonts.display) md3::Fonts.display = bold;
+
+    io.FontDefault = md3::Fonts.body;
+}
+
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
 {
     HANDLE hMutex = CreateMutexW(nullptr, TRUE, L"Global\\xbledctl_single_instance");
@@ -816,8 +924,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
 
     bool start_minimized = (strstr(lpCmdLine, "--minimized") != nullptr);
 
+    /* Material You: derive the whole tonal palette from the Windows accent. */
+    md3::BuildPalette(md3::SeedFromSystem());
+    g_status_color = md3::P.onSurfaceVariant;
+
     xbox_init(&g_ctrl);
-    g_status_color = COL_DIM;
     g_worker_event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
     g_worker_thread = CreateThread(nullptr, 0, WorkerThread, nullptr, 0, nullptr);
 
@@ -830,7 +941,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
         nullptr, nullptr, nullptr, nullptr, L"xbledctl", nullptr };
     RegisterClassExW(&wc);
 
-    RECT wr = { 0, 0, 520, 500 };
+    RECT wr = { 0, 0, 560, 736 };
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&wr, style, FALSE);
 
@@ -838,6 +949,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
         style, CW_USEDEFAULT, CW_USEDEFAULT,
         wr.right - wr.left, wr.bottom - wr.top,
         nullptr, nullptr, hInstance, nullptr);
+
+    /* Dark native title bar to match the Material 3 surface. */
+    BOOL useDarkTitle = TRUE;
+    if (FAILED(DwmSetWindowAttribute(g_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                                     &useDarkTitle, sizeof(useDarkTitle))))
+        DwmSetWindowAttribute(g_hwnd, 19, &useDarkTitle, sizeof(useDarkTitle));
 
     if (!CreateDeviceD3D(g_hwnd)) {
         CleanupDeviceD3D();
@@ -863,33 +980,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
 
-    ApplyXboxTheme();
+    md3::Apply();
 
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
-    ImFont *fontDefault = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 18.0f);
-    ImFont *fontTitle   = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeuib.ttf", 28.0f);
-    ImFont *fontSub     = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeuib.ttf", 14.0f);
-    ImFont *fontBig     = fontTitle;
-    if (!fontDefault) fontDefault = io.Fonts->AddFontDefault();
-    if (!fontTitle)   fontTitle   = fontDefault;
-    if (!fontSub)     fontSub     = fontDefault;
-    fontBig = fontTitle;
+    LoadUiFonts();
 
     TryAutoApply();
 
     g_start_with_windows = IsAutoStartEnabled();
 
-    const float clear[4] = { 0.071f, 0.071f, 0.094f, 1.0f };
+    const float clear[4] = { md3::P.surface.x, md3::P.surface.y, md3::P.surface.z, 1.0f };
 
     bool done = false;
     while (!done) {
         if (g_minimized_to_tray && !g_device_change_pending && !g_device_removed) {
             WaitMessage();
         } else if (g_redraw_frames <= 0 && !g_device_change_pending && !g_device_removed) {
-            MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, md3::IsAnimating() ? 8 : 100, QS_ALLINPUT);
         }
 
         MSG msg;
@@ -938,9 +1049,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::PushFont(fontDefault);
-        RenderGui(fontTitle, fontSub, fontBig);
-        ImGui::PopFont();
+        RenderGui();
 
         ImGui::Render();
         g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
@@ -949,6 +1058,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int)
 
         HRESULT hr = g_pSwapChain->Present(1, 0);
         g_SwapChainOccluded = (hr == DXGI_STATUS_OCCLUDED);
+        if (md3::IsAnimating())
+            g_redraw_frames = 2;
         g_redraw_frames--;
     }
 

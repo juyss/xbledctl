@@ -4,6 +4,18 @@ Control the Xbox button LED brightness on Xbox One and Series X|S controllers fr
 
 This is the first tool to achieve user-mode LED control on Xbox controllers on Windows. Microsoft's driver stack provides no public API for this. xbledctl talks directly to the `xboxgip.sys` kernel driver through its `\\.\XboxGIP` device interface, sending [GIP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gipusb/e7c90904-5e21-426e-b9ad-d82adeee0dbc) LED commands without detaching or replacing any drivers.
 
+## Fork Information
+
+Original project: [Leclowndu93150/xbledctl](https://github.com/Leclowndu93150/xbledctl)
+
+This fork includes the following changes:
+
+- Reworked the interface with a Material 3 Expressive theme, rounded controls, and spring-driven animations.
+- Added dynamic tonal palettes derived from the Windows accent color, with Xbox green as a fallback.
+- Redesigned the controller, brightness, LED mode, status, and preferences controls.
+- Embedded Roboto Flex fonts (SIL Open Font License 1.1) for consistent typography, with Segoe UI as a fallback.
+- Added a dark native Windows title bar and updated the window layout.
+
 ## Features
 
 - Set LED brightness (0-47%, per [MS-GIPUSB](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gipusb/e7c90904-5e21-426e-b9ad-d82adeee0dbc) spec)
